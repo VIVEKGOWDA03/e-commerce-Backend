@@ -83,7 +83,7 @@ const loginUser = async (req, res) => {
         email: checkUser.email,
         userName: checkUser.userName,
       },
-      "CLIENT_SECRET_KEY",
+      process.env.JWT_SECRET,
       { expiresIn: "60m" }
     );
 
@@ -139,7 +139,7 @@ const logoutUser = (req, res) => {
 
 //   try {
 //     // Verify the token using jwt
-//     const decoded = jwt.verify(token, "CLIENT_SECRET_KEY");
+//     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 //     req.user = decoded; // Attach user data to the request
 //     next(); // Continue to the next middleware or route handler
 //   } catch (error) {
@@ -163,7 +163,7 @@ const authMiddleware = async (req, res, next) => {
 
   try {
     // Verify the token using jwt
-    const decoded = jwt.verify(token, "CLIENT_SECRET_KEY");
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
     req.user = decoded; // Attach user data to the request
     next(); // Continue to the next middleware or route handler
   } catch (error) {
