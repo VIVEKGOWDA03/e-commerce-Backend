@@ -29,7 +29,7 @@ app.use(
     origin: [
       "http://localhost:5173",
       "https://front-end-m91j.onrender.com",
-      "https://e-commerce-sable-psi.vercel.app",
+      "https://urbanstores-seven.vercel.app",
     ],
     methods: ["GET", "POST", "DELETE", "PUT"],
     allowedHeaders: [
