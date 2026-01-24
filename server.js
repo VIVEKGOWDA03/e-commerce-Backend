@@ -30,6 +30,7 @@ app.use(
       "http://localhost:5173",
       "https://front-end-m91j.onrender.com",
       "https://urbanstores-seven.vercel.app",
+      "https://urbanstores-vivek.vercel.app",
     ],
     methods: ["GET", "POST", "DELETE", "PUT"],
     allowedHeaders: [
