@@ -66,5 +66,17 @@ app.get("/", (req, res) => {
   res.json({ message: "Backend running on Vercel 🚀" });
 });
 
+/* 💻 Local development: start the HTTP server (Vercel imports `app` instead) */
+if (require.main === module) {
+  const PORT = process.env.PORT || 5000;
+  app.listen(PORT, (err) => {
+    if (err) {
+      console.error(`Failed to start server on port ${PORT}:`, err.message);
+      process.exit(1);
+    }
+    console.log(`Server running on port ${PORT}`);
+  });
+}
+
 /* ✅ IMPORTANT */
 module.exports = app;
