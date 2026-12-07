@@ -3,8 +3,12 @@ const Address = require("../../models/Address");
 
 const addAddress = async (req, res) => {
   try {
-    const { userId, city, pincode, phone, address, notes } = req.body;
-    if (!userId || !city || !pincode || !phone || !address || !notes) {
+    // The owner is the logged-in user (from the verified token), never a
+    // value the client sends. Otherwise anyone could create addresses
+    // under another user's id.
+    const userId = req.user.id;
+    const { city, pincode, phone, address, notes } = req.body;
+    if (!city || !pincode || !phone || !address || !notes) {
       return res.status(400).json({
         success: false,
         message: "Invalid data provided",
@@ -36,17 +40,12 @@ const addAddress = async (req, res) => {
 
 const fetchAllAddress = async (req, res) => {
   try {
-    const { userId } = req.params;
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "userId required",
-      });
-    }
+    // Only the logged-in user's own addresses.
+    const userId = req.user.id;
 
     const addressList = await Address.find({ userId });
     res.status(200).json({
-      success: false,
+      success: true, // was `false` on a successful response (a copy-paste bug)
       data: addressList,
     });
   } catch (e) {
@@ -60,21 +59,33 @@ const fetchAllAddress = async (req, res) => {
 
 const editAllAddress = async (req, res) => {
   try {
-    const { userId, addressId } = req.params;
-    const formData = req.body;
-    if (!userId || !addressId) {
+    const userId = req.user.id;
+    const { addressId } = req.params;
+    if (!addressId) {
       return res.status(400).json({
         success: false,
-        message: "userId and addressId required",
+        message: "addressId required",
       });
     }
 
+    // Whitelist the editable fields. Passing req.body straight into the
+    // update ("mass assignment") would let a client send { userId: "<victim>" }
+    // and hand their address over to another account, or overwrite _id.
+    const { city, pincode, phone, address: street, notes } = req.body;
+    const updates = { city, pincode, phone, address: street, notes };
+    Object.keys(updates).forEach(
+      (key) => updates[key] === undefined && delete updates[key]
+    );
+
+    // The filter has TWO conditions: the address id AND "owned by me".
+    // Someone else's address simply isn't found (404), so we don't even
+    // reveal that it exists.
     const address = await Address.findOneAndUpdate(
       {
         _id: addressId,
         userId,
       },
-      formData,
+      updates,
       { new: true }
     );
 
@@ -100,15 +111,17 @@ const editAllAddress = async (req, res) => {
 
 const deleteAllAddress = async (req, res) => {
   try {
-    const { userId, addressId } = req.params;
+    const userId = req.user.id;
+    const { addressId } = req.params;
 
-    if (!userId || !addressId) {
+    if (!addressId) {
       return res.status(400).json({
         success: false,
-        message: "userId and addressId required",
+        message: "addressId required",
       });
     }
 
+    // Same two-condition filter: you can only delete your own address.
     const address = await Address.findOneAndDelete({ _id: addressId, userId });
 
     if (!address) {

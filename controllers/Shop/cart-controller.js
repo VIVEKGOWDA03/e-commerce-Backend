@@ -5,13 +5,16 @@ const addToCart = async (req, res) => {
   try {
     console.log("Request body:", req.body);
 
-    // Extract and parse inputs
-    const { userId, productId, quantity } = req.body;
+    // Extract and parse inputs.
+    // userId comes from the verified token (set by authMiddleware), NOT from
+    // the request body, so a client can't add items to someone else's cart.
+    const userId = req.user.id;
+    const { productId, quantity } = req.body;
     const parsedQuantity = Number(quantity);
 
     // Validate inputs
     console.log("Validating inputs...");
-    if (!userId || !productId || isNaN(parsedQuantity) || parsedQuantity <= 0) {
+    if (!productId || isNaN(parsedQuantity) || parsedQuantity <= 0) {
       // console.log("Invalid inputs detected.");
       return res.status(400).json({
         success: false,
@@ -65,27 +68,13 @@ const addToCart = async (req, res) => {
 };
 
 
-const mongoose = require("mongoose"); // Ensure mongoose is imported
-
 const fetchCartItem = async (req, res) => {
   try {
-    const { userId } = req.params;
-
-    // Validate userId existence and format
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "userId is required",
-      });
-    }
-
-    // Check if userId is a valid ObjectId
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid userId format",
-      });
-    }
+    // Always the logged-in user's own cart. There is no :userId in the URL
+    // any more, so there is nothing to tamper with (this closes the IDOR).
+    // The old "is it a valid ObjectId" check is gone too: the id comes from
+    // our own signed token, not from user input.
+    const userId = req.user.id;
 
     // Fetch cart and populate related productId fields
     const cart = await Cart.findOne({ userId }).populate({
@@ -144,9 +133,10 @@ const fetchCartItem = async (req, res) => {
 
 const updateCartItemQty = async (req, res) => {
   try {
-    const { userId, productId, quantity } = req.body;
+    const userId = req.user.id;
+    const { productId, quantity } = req.body;
 
-    if (!userId || !productId || quantity <= 0) {
+    if (!productId || quantity <= 0) {
       return res.status(400).json({
         success: false,
         message: "Invalid data provided",
@@ -208,9 +198,10 @@ const updateCartItemQty = async (req, res) => {
 
 const deleteCartItem = async (req, res) => {
   try {
-    const { userId, productId } = req.params;
+    const userId = req.user.id;
+    const { productId } = req.params; // only the product comes from the URL
 
-    if (!userId || !productId) {
+    if (!productId) {
       return res.status(400).json({
         success: false,
         message: "invalid data provided",

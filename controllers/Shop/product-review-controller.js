@@ -4,8 +4,11 @@ const productReview = require("../../models/Review");
 
 const addProductReview = async (req, res) => {
   try {
-    const { productId, userId, userName, reviewMessage, reviewValue } =
-      req.body;
+    // Who is reviewing comes from the verified token, not the body. Both the
+    // id AND the display name: if the client could send userName, anyone could
+    // post a review under another person's name.
+    const { id: userId, userName } = req.user;
+    const { productId, reviewMessage, reviewValue } = req.body;
 
     // Temporarily commented out the order check logic
     /*

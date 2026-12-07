@@ -7,8 +7,11 @@ const mongoose = require("mongoose");
 
 const createOrder = async (req, res) => {
   try {
+    // The buyer is the logged-in user (from the verified token). The old code
+    // trusted a userId sent in the body, so anyone could place an order
+    // that appears in someone else's account.
+    const userId = req.user.id;
     const {
-      userId,
       cartItems,
       addressInfo,
       orderStatus,
@@ -23,7 +26,7 @@ const createOrder = async (req, res) => {
       cartId,
     } = req.body;
 
-    if (!userId || !cartItems || !totalAmount || !addressInfo) {
+    if (!cartItems || !totalAmount || !addressInfo) {
       return res.status(400).json({ message: "Missing required fields" });
     }
     const create_payment_json = {
@@ -62,24 +65,29 @@ const createOrder = async (req, res) => {
           success: false,
           message: "Error while Creating paypal payment",
         });
-      } else {
-        newlyCreatedOrder = new Order({
-          userId,
-          cartItems,
-          addressInfo,
-          orderStatus,
-          productId,
-          paymentMethod,
-          paymentStatus,
-          totalAmount,
-          orderDate,
-          orderUpdateDate,
-          paymentId,
-          payerId,
-          cartId,
-        });
-        await newlyCreatedOrder.save();
       }
+
+      // `const` matters: this used to be an implicit GLOBAL shared by every
+      // request, so two buyers checking out at the same moment could be
+      // handed each other's orderId. (The `else` is gone because the error
+      // branch above already returns, and this must be visible below.)
+      const newlyCreatedOrder = new Order({
+        userId,
+        cartItems,
+        addressInfo,
+        orderStatus,
+        productId,
+        paymentMethod,
+        paymentStatus,
+        totalAmount,
+        orderDate,
+        orderUpdateDate,
+        paymentId,
+        payerId,
+        cartId,
+      });
+      await newlyCreatedOrder.save();
+
       const approvalUrl = paymentInfo.links.find(
         (link) => link.rel === "approval_url"
       ).href;
@@ -104,9 +112,19 @@ const capturePayment = async (req, res) => {
     const { payerId, paymentId, orderId } = req.body;
     let order = await Order.findById(orderId);
     if (!order) {
-      return req.status(404).json({
+      return res.status(404).json({
+        // was `req.status` (a typo that crashed instead of replying 404)
         success: false,
         message: "Order Not Found",
+      });
+    }
+
+    // Only the buyer may confirm their own order. Without this check any
+    // logged-in user could mark someone else's order as paid by sending its id.
+    if (order.userId !== req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: "You can't confirm someone else's order",
       });
     }
     order.paymentStatus = "paid";
@@ -127,8 +145,10 @@ const capturePayment = async (req, res) => {
       await product.save();
     }
 
-    const getCardId = order.cartId;
-    await Cart.findByIdAndDelete(getCardId);
+    // cartId was supplied by the client when the order was created, so don't
+    // trust it blindly: only delete it if that cart really belongs to this
+    // user. (Cart.userId is an ObjectId; Mongoose casts the string for us.)
+    await Cart.findOneAndDelete({ _id: order.cartId, userId: req.user.id });
     await order.save();
     res.status(200).json({
       success: true,
@@ -146,7 +166,8 @@ const capturePayment = async (req, res) => {
 
 const getAllOrdersByUser = async (req, res) => {
   try {
-    const { userId } = req.params;
+    // "My orders": no :userId in the URL any more (GET /order/mine).
+    const userId = req.user.id;
     const orders = await Order.find({ userId });
     if (!orders.length) {
       return res.status(404).json({
@@ -185,6 +206,16 @@ const getOrderDetails = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: "Order not found",
+      });
+    }
+
+    // Ownership check (IDOR protection): you may view an order only if it is
+    // yours, or you are an admin. Knowing an order id must not be enough.
+    // 403 = "I know who you are, but this isn't yours".
+    if (order.userId !== req.user.id && req.user.role !== "admin") {
+      return res.status(403).json({
+        success: false,
+        message: "You don't have access to this order",
       });
     }
 
