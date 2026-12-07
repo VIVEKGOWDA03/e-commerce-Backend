@@ -5,7 +5,8 @@ const User = require("../../models/User");
 // Register User
 const registerUser = async (req, res) => {
   const { userName, email, password } = req.body;
-  console.log("req.body", req.body);
+  // (Removed: console.log("req.body", req.body). It printed the plaintext
+  // password into the server logs, where anyone with log access could read it.)
 
   // Validate input
   if (!userName || !email || !password) {
@@ -35,13 +36,23 @@ const registerUser = async (req, res) => {
 
     // Save user to the database
     const user = await newUser.save();
-    console.log(user);
+    // (Removed: console.log(user), which logged the password hash.)
 
-    // Return success response
+    // Return success response. Send back ONLY what the client needs. The old
+    // code returned the whole document, including the bcrypt password hash and
+    // internal fields like __v. Hashes should never leave the server: they can
+    // be cracked offline. Listing fields explicitly (an allow-list) is safer
+    // than deleting the bad ones, because a field added to the model later
+    // stays private by default.
     res.status(201).json({
       success: true,
       message: "Registration Successful",
-      data: user,
+      data: {
+        id: user._id,
+        userName: user.userName,
+        email: user.email,
+        role: user.role,
+      },
     });
   } catch (e) {
     console.error("Error during registration:", e);
