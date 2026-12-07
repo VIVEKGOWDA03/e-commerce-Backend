@@ -1,53 +1,62 @@
 const jwt = require("jsonwebtoken");
 
-//auth middleware
-
-// const authMiddleware = async (req, res, next) => {
-//   // Use req.cookies instead of req.cookie
-//   const token = req.cookies.token;
-
-//   if (!token)
-//     return res.status(401).json({
-//       success: false,
-//       message: "Unauthorized User!",
-//     });
-
-//   try {
-//     // Verify the token using jwt
-//     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-//     req.user = decoded; // Attach user data to the request
-//     next(); // Continue to the next middleware or route handler
-//   } catch (error) {
-//     // If token verification fails
-//     res.status(401).json({
-//       success: false,
-//       message: "Unauthorized User!",
-//     });
-//   }
-// };
-const authMiddleware = async (req, res, next) => {
-  // Use req.cookies instead of req.cookie
+/**
+ * AUTHENTICATION: "who are you?"
+ *
+ * Reads the JWT from the `Authorization: Bearer <token>` header, verifies it
+ * was signed by us (JWT_SECRET) and hasn't expired, then stores the decoded
+ * payload on `req.user` so later middleware/controllers can trust it.
+ *
+ * Fails with 401 Unauthorized when there is no valid token.
+ */
+const authMiddleware = (req, res, next) => {
   const authHeader = req.headers["authorization"];
-  const token = authHeader && authHeader.split(" ")[1];
 
-  if (!token)
+  // Expected format: "Bearer eyJhbGciOi..."
+  const [scheme, token] = authHeader ? authHeader.split(" ") : [];
+
+  if (scheme !== "Bearer" || !token) {
     return res.status(401).json({
       success: false,
       message: "Unauthorized User!",
     });
+  }
 
   try {
-    // Verify the token using jwt
+    // Throws if the signature is wrong, the token is malformed, or it expired.
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded; // Attach user data to the request
-    next(); // Continue to the next middleware or route handler
+    req.user = decoded; // { id, role, email, userName, iat, exp }
+    next(); // hand over to the next middleware / controller
   } catch (error) {
-    // If token verification fails
-    res.status(401).json({
+    return res.status(401).json({
       success: false,
       message: "Unauthorized User!",
     });
   }
 };
 
-module.exports = { authMiddleware };
+/**
+ * AUTHORIZATION: "are you allowed to do this?"
+ *
+ * `authorize("admin")` returns a middleware that only lets users whose role is
+ * in the list continue. It is a function that RETURNS a function (a closure),
+ * so each route can capture its own list of allowed roles:
+ *
+ *   router.post("/add", authMiddleware, authorize("admin"), addProduct);
+ *
+ * It must run AFTER authMiddleware, because it reads `req.user`.
+ * Fails with 403 Forbidden: we know who you are, but you may not do this.
+ */
+const authorize =
+  (...roles) =>
+  (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden: you don't have permission to do this",
+      });
+    }
+    next();
+  };
+
+module.exports = { authMiddleware, authorize };
