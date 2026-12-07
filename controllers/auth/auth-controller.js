@@ -67,7 +67,7 @@ const loginUser = async (req, res) => {
 
     const checkPasswordMatch = await bcrypt.compare(
       password,
-      checkUser.password
+      checkUser.password,
     );
     if (!checkPasswordMatch) {
       return res.json({
@@ -84,7 +84,7 @@ const loginUser = async (req, res) => {
         userName: checkUser.userName,
       },
       process.env.JWT_SECRET,
-      { expiresIn: "60m" }
+      { expiresIn: "60m" },
     );
 
     // res.cookie("token", token, { httpOnly: true, secure: true }).json({
@@ -124,55 +124,4 @@ const logoutUser = (req, res) => {
     message: "logged out",
   });
 };
-
-//auth middleware
-
-// const authMiddleware = async (req, res, next) => {
-//   // Use req.cookies instead of req.cookie
-//   const token = req.cookies.token;
-
-//   if (!token)
-//     return res.status(401).json({
-//       success: false,
-//       message: "Unauthorized User!",
-//     });
-
-//   try {
-//     // Verify the token using jwt
-//     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-//     req.user = decoded; // Attach user data to the request
-//     next(); // Continue to the next middleware or route handler
-//   } catch (error) {
-//     // If token verification fails
-//     res.status(401).json({
-//       success: false,
-//       message: "Unauthorized User!",
-//     });
-//   }
-// };
-const authMiddleware = async (req, res, next) => {
-  // Use req.cookies instead of req.cookie
-  const authHeader = req.headers["authorization"];
-  const token = authHeader && authHeader.split(" ")[1];
-
-  if (!token)
-    return res.status(401).json({
-      success: false,
-      message: "Unauthorized User!",
-    });
-
-  try {
-    // Verify the token using jwt
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded; // Attach user data to the request
-    next(); // Continue to the next middleware or route handler
-  } catch (error) {
-    // If token verification fails
-    res.status(401).json({
-      success: false,
-      message: "Unauthorized User!",
-    });
-  }
-};
-
-module.exports = { registerUser, loginUser, logoutUser, authMiddleware };
+module.exports = { registerUser, loginUser, logoutUser };
